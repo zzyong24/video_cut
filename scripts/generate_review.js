@@ -261,6 +261,7 @@ const html = `<!DOCTYPE html>
       <button onclick="copyDeleteList()">📋 复制删除列表</button>
       <button onclick="executeCut()" style="background:#9C27B0">🎬 执行剪辑</button>
       <button class="danger" onclick="clearAll()">🗑️ 清空选择</button>
+      <button onclick="confirmAll()">✅ 确认选择</button>
       <span id="time">00:00 / 00:00</span>
     </div>
   </div>
@@ -270,7 +271,7 @@ const html = `<!DOCTYPE html>
       <video id="player" src="${videoBaseName}" preload="auto"></video>
       <div class="stats" id="stats"></div>
       <div class="help">
-        <div><b>🖱️ 鼠标：</b>单击跳转 | 双击选中 | Shift+拖动批量</div>
+        <div><b>🖱️ 鼠标：</b>单击跳转 | 双击选中/取消 | 拖动反选 | Shift+拖动正选</div>
         <div><b>⌨️ 键盘：</b>空格播放 | ←→跳1s | Shift+←→跳5s</div>
         <div><b>🎨 颜色：</b><span style="color:#ff9800">橙色</span>AI预选 | <span style="color:#f44336">红色</span>确认删除</div>
       </div>
@@ -348,14 +349,17 @@ const html = `<!DOCTYPE html>
         // 双击选中/取消
         div.ondblclick = () => toggle(i);
 
-        // Shift+拖动选择/取消
+        // 拖动时自动判断：已选中则反选，未选中则正选
         div.onmousedown = (e) => {
-          if (e.shiftKey) {
-            isSelecting = true;
-            selectStart = i;
-            selectMode = selected.has(i) ? 'remove' : 'add';
-            e.preventDefault();
+          isSelecting = true;
+          selectStart = i;
+          // 如果起始位置已选中，则反选（移除）；未选中则正选（添加）
+          if (selected.has(i)) {
+            selectMode = 'remove';
+          } else {
+            selectMode = 'pre-select';
           }
+          e.preventDefault();
         };
 
         content.appendChild(div);
@@ -365,7 +369,7 @@ const html = `<!DOCTYPE html>
       updateStats();
     }
 
-    // Shift+拖动多选/取消
+    // 普通拖动：已选中的变未选中，未选中的变选中（反选）
     content.addEventListener('mousemove', e => {
       if (!isSelecting) return;
       const target = e.target.closest('[data-index]');
@@ -376,7 +380,18 @@ const html = `<!DOCTYPE html>
       const max = Math.max(selectStart, i);
 
       for (let j = min; j <= max; j++) {
-        if (selectMode === 'add') {
+        if (selectMode === 'pre-select') {
+          // 预选模式：已选中则反选移除，未选中则添加
+          if (selected.has(j)) {
+            selected.delete(j);
+            elements[j].classList.remove('selected');
+            if (autoSelected.has(j)) elements[j].classList.add('ai-selected');
+          } else {
+            selected.add(j);
+            elements[j].classList.add('selected');
+            elements[j].classList.remove('ai-selected');
+          }
+        } else if (selectMode === 'add') {
           selected.add(j);
           elements[j].classList.add('selected');
           elements[j].classList.remove('ai-selected');
@@ -522,6 +537,17 @@ const html = `<!DOCTYPE html>
       elements.forEach((el, i) => {
         el.classList.remove('selected');
         if (autoSelected.has(i)) el.classList.add('ai-selected');
+      });
+      rebuildSkipIntervals();
+      updateStats();
+    }
+
+    function confirmAll() {
+      // 把 AI 预选的（橙色）全部转为确认删除（红色）
+      autoSelected.forEach(i => {
+        selected.add(i);
+        elements[i].classList.add('selected');
+        elements[i].classList.remove('ai-selected');
       });
       rebuildSkipIntervals();
       updateStats();
